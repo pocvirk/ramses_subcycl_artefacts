@@ -12,7 +12,9 @@ RT output convention (rt/rt_output_hydro.f90): 'photon_flux_NN' = rt_c(level) * 
 import glob
 import os
 import re
-from multiprocessing import Pool
+from multiprocessing import get_context
+
+Pool = get_context("fork").Pool            # python >= 3.14 defaults to forkserver; fork keeps scripts without a main guard working
 
 import numpy as np
 
@@ -142,3 +144,30 @@ def photons(c, info, group=1):
     Np = c[f"photon_flux_{group:02d}"] / rt_c
     vol = (c["dx"] * info["boxlen"] * unit_l)**3
     return Np * info["unit_np"] * vol
+
+
+_PTYPES = {"d": np.float64, "i": np.int32, "b": np.int8, "q": np.int64, "f": np.float32}
+
+
+def _cpu_part(args):
+    path, names, types = args
+    rec = _records(path)[-len(names):]                            # header records first, then one record per field
+    return {v: rec[q].view(_PTYPES[t]).copy() for q, (v, t) in enumerate(zip(names, types))}
+
+
+def read_particles(outdir, nproc=8):
+    """All particles (every field of part_file_descriptor.txt); family 1 = DM, 2 = stars."""
+    n = _nout(outdir)
+    names, types = [], []
+    for line in open(f"{outdir}/part_file_descriptor.txt"):
+        if not line.startswith("#"):
+            s = [w.strip() for w in line.split(",")]
+            names.append(s[1]); types.append(s[2])
+    files = sorted(glob.glob(f"{outdir}/part_{n:05d}.out*"))
+    args = [(f, names, types) for f in files]
+    if nproc > 1:
+        with Pool(min(nproc, len(files))) as p:
+            parts = p.map(_cpu_part, args)
+    else:
+        parts = [_cpu_part(a) for a in args]
+    return {v: np.concatenate([q[v] for q in parts]) for v in names}
