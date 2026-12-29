@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from rtcd_parse import parse  # noqa: E402
 
-top, dtop, png = sys.argv[1], sys.argv[2], sys.argv[3]
+top, dtop = sys.argv[1], sys.argv[2]
 COL = {"1": "#257de0", "100": "#f47230"}
 LS = {"0.01": "--", "0.1": "-"}
 RUNS = [(c, n) for c in ("0.01", "0.1") for n in ("1", "100")]
@@ -54,61 +54,63 @@ def tallies(r):
     return None
 
 
-fig, ax = plt.subplots(2, 2, figsize=(13, 9), constrained_layout=True)
-for c, n in RUNS:
-    r = f"B_c{c}_n{n}"
-    h = history(r)
-    lab = f"c = {c} c, rt_nsubcycle = {n}"
-    if h:
-        z = np.array([x["z"] for x in h]); m = z < 14
-        ax[0, 0].plot(z[m], [x["xHII_V"] for x, k in zip(h, m) if k], LS[c], color=COL[n], lw=2, label=lab)
-        ax[0, 1].plot(z[m], [x["Mstar"] for x, k in zip(h, m) if k], LS[c], color=COL[n], lw=2, label=lab)
-    zf, f = halos(r)
-    if len(zf):
-        ax[1, 0].plot(zf, f, LS[c], color=COL[n], lw=2, marker="o", ms=3, label=lab)
-    d = tallies(r)
-    if d is not None:
-        a, E, T = d["a"], d["emit"], d["transp"] + d["reflux"]
-        edges = np.array([0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.1667])
-        zz, rr = [], []
-        for a0, a1 in zip(edges[:-1], edges[1:]):
-            if a1 > a[-1] + 1e-4 or a0 < a[0]:
-                continue
-            i0, i1 = np.searchsorted(a, a0), min(np.searchsorted(a, a1), len(a) - 1)
-            if E[i1] > E[i0]:
-                zz.append(0.5 * (1 / a0 + 1 / a1) - 1); rr.append((T[i1] - T[i0]) / (E[i1] - E[i0]) * 100)
-        ax[1, 1].plot(zz, rr, LS[c], color=COL[n], lw=2, marker="o", ms=4, label=lab)
-ax[0, 0].set_ylabel("volume-weighted x_HII")
-ax[0, 1].set_ylabel("M* [Msun]"); ax[0, 1].set_yscale("log")
-ax[1, 0].set_ylabel("global f_esc (halos, R200)"); ax[1, 0].set_yscale("log")
-ax[1, 1].set_ylabel("photons created (+) / destroyed (-) by transport\nper interval, % of emitted")
-ax[1, 1].axhline(0, color="0.6", lw=0.8)
-for a_ in ax.flat:
-    a_.set_xlabel("z"); a_.set_xlim(14, 5); a_.grid(alpha=0.3); a_.legend(fontsize=8, frameon=False)
-fig.suptitle("Box B (4 cMpc/h, 256^3, L8-12), official RAMSES-RT, sf_model 0 + thermal SN", fontsize=12)
-fig.savefig(png, dpi=110)
-print(png)
+if __name__ == "__main__":
+    png = sys.argv[3]
+    fig, ax = plt.subplots(2, 2, figsize=(13, 9), constrained_layout=True)
+    for c, n in RUNS:
+        r = f"B_c{c}_n{n}"
+        h = history(r)
+        lab = f"c = {c} c, rt_nsubcycle = {n}"
+        if h:
+            z = np.array([x["z"] for x in h]); m = z < 14
+            ax[0, 0].plot(z[m], [x["xHII_V"] for x, k in zip(h, m) if k], LS[c], color=COL[n], lw=2, label=lab)
+            ax[0, 1].plot(z[m], [x["Mstar"] for x, k in zip(h, m) if k], LS[c], color=COL[n], lw=2, label=lab)
+        zf, f = halos(r)
+        if len(zf):
+            ax[1, 0].plot(zf, f, LS[c], color=COL[n], lw=2, marker="o", ms=3, label=lab)
+        d = tallies(r)
+        if d is not None:
+            a, E, T = d["a"], d["emit"], d["transp"] + d["reflux"]
+            edges = np.array([0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.1667])
+            zz, rr = [], []
+            for a0, a1 in zip(edges[:-1], edges[1:]):
+                if a1 > a[-1] + 1e-4 or a0 < a[0]:
+                    continue
+                i0, i1 = np.searchsorted(a, a0), min(np.searchsorted(a, a1), len(a) - 1)
+                if E[i1] > E[i0]:
+                    zz.append(0.5 * (1 / a0 + 1 / a1) - 1); rr.append((T[i1] - T[i0]) / (E[i1] - E[i0]) * 100)
+            ax[1, 1].plot(zz, rr, LS[c], color=COL[n], lw=2, marker="o", ms=4, label=lab)
+    ax[0, 0].set_ylabel("volume-weighted x_HII")
+    ax[0, 1].set_ylabel("M* [Msun]"); ax[0, 1].set_yscale("log")
+    ax[1, 0].set_ylabel("global f_esc (halos, R200)"); ax[1, 0].set_yscale("log")
+    ax[1, 1].set_ylabel("photons created (+) / destroyed (-) by transport\nper interval, % of emitted")
+    ax[1, 1].axhline(0, color="0.6", lw=0.8)
+    for a_ in ax.flat:
+        a_.set_xlabel("z"); a_.set_xlim(14, 5); a_.grid(alpha=0.3); a_.legend(fontsize=8, frameon=False)
+    fig.suptitle("Box B (4 cMpc/h, 256^3, L8-12), official RAMSES-RT, sf_model 0 + thermal SN", fontsize=12)
+    fig.savefig(png, dpi=110)
+    print(png)
 
-# c trend
-fig2, ax2 = plt.subplots(1, 3, figsize=(16, 4.6), constrained_layout=True)
-zg = np.linspace(5, 10, 51)
-for n in ("1", "100"):
-    h1, h2 = history(f"B_c0.01_n{n}"), history(f"B_c0.1_n{n}")
-    if not (h1 and h2):
-        continue
-    g = lambda h, k: np.interp(zg, [x["z"] for x in h][::-1], [x[k] for x in h][::-1])
-    ax2[0].plot(zg, g(h2, "Mstar") / g(h1, "Mstar"), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
-    ax2[1].plot(zg, g(h2, "xHII_V") - g(h1, "xHII_V"), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
-    z1, f1 = halos(f"B_c0.01_n{n}"); z2, f2 = halos(f"B_c0.1_n{n}")
-    if len(z1) and len(z2):
-        ax2[2].plot(zg, np.interp(zg, z2, f2) / np.interp(zg, z1, f1), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
-ax2[0].set_ylabel("M*(0.1 c) / M*(0.01 c)")
-ax2[1].set_ylabel("x_HII_V(0.1 c) - x_HII_V(0.01 c)")
-ax2[2].set_ylabel("f_esc(0.1 c) / f_esc(0.01 c)")
-for a_, y0 in zip(ax2, (1, 0, 1)):
-    a_.axhline(y0, color="0.6", lw=0.8); a_.set_xlabel("z"); a_.set_xlim(10, 5); a_.grid(alpha=0.3)
-    a_.legend(fontsize=8, frameon=False)
-fig2.suptitle("Effect of the reduced speed of light, with and without RT subcycling", fontsize=12)
-p2 = png.replace(".png", "_trend.png")
-fig2.savefig(p2, dpi=110)
-print(p2)
+    # c trend
+    fig2, ax2 = plt.subplots(1, 3, figsize=(16, 4.6), constrained_layout=True)
+    zg = np.linspace(5, 10, 51)
+    for n in ("1", "100"):
+        h1, h2 = history(f"B_c0.01_n{n}"), history(f"B_c0.1_n{n}")
+        if not (h1 and h2):
+            continue
+        g = lambda h, k: np.interp(zg, [x["z"] for x in h][::-1], [x[k] for x in h][::-1])
+        ax2[0].plot(zg, g(h2, "Mstar") / g(h1, "Mstar"), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
+        ax2[1].plot(zg, g(h2, "xHII_V") - g(h1, "xHII_V"), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
+        z1, f1 = halos(f"B_c0.01_n{n}"); z2, f2 = halos(f"B_c0.1_n{n}")
+        if len(z1) and len(z2):
+            ax2[2].plot(zg, np.interp(zg, z2, f2) / np.interp(zg, z1, f1), color=COL[n], lw=2, label=f"rt_nsubcycle = {n}")
+    ax2[0].set_ylabel("M*(0.1 c) / M*(0.01 c)")
+    ax2[1].set_ylabel("x_HII_V(0.1 c) - x_HII_V(0.01 c)")
+    ax2[2].set_ylabel("f_esc(0.1 c) / f_esc(0.01 c)")
+    for a_, y0 in zip(ax2, (1, 0, 1)):
+        a_.axhline(y0, color="0.6", lw=0.8); a_.set_xlabel("z"); a_.set_xlim(10, 5); a_.grid(alpha=0.3)
+        a_.legend(fontsize=8, frameon=False)
+    fig2.suptitle("Effect of the reduced speed of light, with and without RT subcycling", fontsize=12)
+    p2 = png.replace(".png", "_trend.png")
+    fig2.savefig(p2, dpi=110)
+    print(p2)
