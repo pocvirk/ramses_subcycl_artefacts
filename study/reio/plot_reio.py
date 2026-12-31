@@ -45,6 +45,29 @@ def halos(r):
     return np.array(z)[o], np.array(f)[o]
 
 
+def escaped(r):
+    """z (decreasing), cumulative photons escaping halos (int sum Ndot f_esc dt) and emitted by halo stars, from z of the first dashboard."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from history import t_phys
+    z, e, n = [], [], []
+    for fn in glob.glob(f"{top}/{r}/dashboard/halos_iter*.txt"):
+        zz = float(re.search(r"z=([\d.]+)", open(fn).readline()).group(1))
+        h = np.loadtxt(fn, ndmin=2)
+        if len(h) == 0:
+            continue
+        N, fe = h[:, 9], h[:, -1]
+        ok = np.isfinite(fe) & (N > 0)
+        z.append(zz); e.append(np.sum(N[ok] * fe[ok])); n.append(N.sum())
+    if not z:
+        return None
+    o = np.argsort(z)[::-1]
+    z, e, n = np.array(z)[o], np.array(e)[o], np.array(n)[o]
+    t = t_phys(1 / (1 + z), 0.3175, 0.6825, 67.11) * 3.15576e13
+    ce = np.concatenate([[0], np.cumsum(0.5 * (e[1:] + e[:-1]) * np.diff(t))])
+    cn = np.concatenate([[0], np.cumsum(0.5 * (n[1:] + n[:-1]) * np.diff(t))])
+    return z, ce, cn
+
+
 def tallies(r):
     for cand in (f"{dtop}/{r}_full/run.log", f"{top}/{r}/run.log"):
         if os.path.exists(cand):
@@ -56,7 +79,7 @@ def tallies(r):
 
 if __name__ == "__main__":
     png = sys.argv[3]
-    fig, ax = plt.subplots(2, 2, figsize=(13, 9), constrained_layout=True)
+    fig, ax = plt.subplots(2, 3, figsize=(19, 9), constrained_layout=True)
     for c, n in RUNS:
         r = f"B_c{c}_n{n}"
         h = history(r)
@@ -80,11 +103,25 @@ if __name__ == "__main__":
                 if E[i1] > E[i0]:
                     zz.append(0.5 * (1 / a0 + 1 / a1) - 1); rr.append((T[i1] - T[i0]) / (E[i1] - E[i0]) * 100)
             ax[1, 1].plot(zz, rr, LS[c], color=COL[n], lw=2, marker="o", ms=4, label=lab)
+            es = escaped(r)
+            if es is not None and n != "1":
+                ze, ce, cn = es
+                Tz = np.interp(1 / (1 + ze), a, T)
+                ok = (ce > 0) & (ze < 11.6)          # escaped photons are only counted from the first dashboard snapshot
+                ax[1, 2].plot(ze[ok], Tz[ok] / ce[ok], LS[c], color=COL[n], lw=2, marker="o", ms=3, label=lab)
+        es = escaped(r)
+        if es is not None:
+            ze, ce, cn = es
+            ok = cn > 0
+            ax[0, 2].plot(ze[ok], ce[ok] / cn[ok], LS[c], color=COL[n], lw=2, label=lab)
     ax[0, 0].set_ylabel("volume-weighted x_HII")
     ax[0, 1].set_ylabel("M* [Msun]"); ax[0, 1].set_yscale("log")
     ax[1, 0].set_ylabel("global f_esc (halos, R200)"); ax[1, 0].set_yscale("log")
     ax[1, 1].set_ylabel("photons created (+) / destroyed (-) by transport\nper interval, % of emitted")
     ax[1, 1].axhline(0, color="0.6", lw=0.8)
+    ax[0, 2].set_ylabel("cumulative escaped / cumulative emitted (halos)")
+    ax[1, 2].set_ylabel("photons created by transport (cumulative)\n/ photons escaped from halos (cumulative)")
+    ax[1, 2].axhline(0, color="0.6", lw=0.8)
     for a_ in ax.flat:
         a_.set_xlabel("z"); a_.set_xlim(14, 5); a_.grid(alpha=0.3); a_.legend(fontsize=8, frameon=False)
     fig.suptitle("Box B (4 cMpc/h, 256^3, L8-12), official RAMSES-RT, sf_model 0 + thermal SN", fontsize=12)
