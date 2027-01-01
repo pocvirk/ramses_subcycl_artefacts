@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from rtcd_parse import parse  # noqa: E402
+from rtcd_parse import parse, stitch  # noqa: E402
 
 top, dtop = sys.argv[1], sys.argv[2]
 COL = {"1": "#257de0", "100": "#f47230"}
@@ -71,7 +71,7 @@ def escaped(r):
 def tallies(r):
     for cand in (f"{dtop}/{r}_full/run.log", f"{top}/{r}/run.log"):
         if os.path.exists(cand):
-            d = parse(cand)
+            d = stitch(parse(cand))
             if d and len(d.get("a", [])) > 10:
                 return d
     return None

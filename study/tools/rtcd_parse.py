@@ -43,3 +43,47 @@ def parse(path):
         out["levels"] = np.array(levels)
         out["lev"] = np.array([[lr.get(L, [np.nan] * 6) for L in levels] for lr in levrows[:len(r)]])
     return out
+
+
+def stitch(d):
+    """Continuous cumulative tallies across restarts (run.log appended by each job; the counters restart from 0).
+    A restart is detected where a decreases (the run resumes from the last output) or emit decreases. The rows of
+    the previous segment with a >= the first a of the new one are dropped, and the new segment is offset by the
+    stitched values of the last kept row (within one coarse step of the restart point)."""
+    if not d or "a" not in d:
+        return d
+    cum = ["emit", "transp", "reflux", "chem", "floor", "src"]
+    a, E = d["a"], d["emit"]
+    n = len(a)
+    keep = np.ones(n, bool)
+    off = {k: np.zeros(n) for k in cum}
+    cur = {k: 0.0 for k in cum}
+    lev = d.get("lev")
+    offl = np.zeros_like(lev) if lev is not None else None
+    curl = np.zeros(lev.shape[1:]) if lev is not None else None
+    for i in range(n):
+        if i > 0 and (a[i] < a[i - 1] - 1e-12 or E[i] < E[i - 1]):
+            prev = np.where(keep[:i] & (a[:i] < a[i]))[0]
+            keep[:i] &= a[:i] < a[i]
+            if len(prev):
+                j = prev[-1]
+                cur = {k: d[k][j] + off[k][j] for k in cum}
+                if lev is not None:
+                    curl = np.nan_to_num(lev[j]) + offl[j]
+            else:
+                cur = {k: 0.0 for k in cum}
+                if lev is not None:
+                    curl = np.zeros(lev.shape[1:])
+        for k in cum:
+            off[k][i] = cur[k]
+        if lev is not None:
+            offl[i] = curl
+    out = dict(d)
+    for k in ["t", "a", "Ntot"]:
+        out[k] = d[k][keep]
+    for k in cum:
+        out[k] = (d[k] + off[k])[keep]
+    if lev is not None:
+        out["lev"] = (lev + offl)[keep]
+    out["nseg"] = 1 + int(sum(1 for i in range(1, n) if a[i] < a[i - 1] - 1e-12 or E[i] < E[i - 1]))
+    return out
